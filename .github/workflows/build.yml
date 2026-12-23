@@ -1,0 +1,28 @@
+name: Build EXE
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $proj = Get-ChildItem -Recurse -Filter FreeDmde.csproj | Select-Object -First 1
+          if (-not $proj) { throw "FreeDmde.csproj не знайдено в репозиторії" }
+          dotnet publish $proj.FullName -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FreeDmde-win-x64
+          path: publish/FreeDmde.exe
+          if-no-files-found: error
