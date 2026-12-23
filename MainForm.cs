@@ -220,9 +220,11 @@ public class MainForm : Form
         using var dlg = new FolderBrowserDialog { Description = "Куди зберегти? Обери ІНШИЙ диск, не той, що відновлюєш!" };
         if (dlg.ShowDialog() != DialogResult.OK) return;
 
-        var items = lvFiles.SelectedIndices.Cast<int>().Select(i => _view[i]).Where(x => !x.IsDir).ToList();
-        var fs = _fs; string dir = dlg.SelectedPath; int ok = 0, fail = 0;
-        SetStatus("Відновлення…");
+        var selected = lvFiles.SelectedIndices.Cast<int>().Select(i => _view[i]).ToList();
+        var items = Expand(selected, chkDel.Checked);
+        var fs = _fs; string root = dlg.SelectedPath; int ok = 0, fail = 0;
+        SetStatus($"Відновлення: {items.Count:N0} об'єктів…");
+        btnRecover.Enabled = false;
         await Task.Run(() =>
         {
             int n = 0;
@@ -230,15 +232,63 @@ public class MainForm : Form
             {
                 try
                 {
-                    string name = string.Concat(Path.GetFileName(e.Path).Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-                    using var o = File.Create(Path.Combine(dir, $"{++n:D4}_{name}"));
+                    string target = TargetPath(root, e.Path);
+                    if (e.IsDir) { Directory.CreateDirectory(target); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    using var o = new FileStream(Unique(target), FileMode.CreateNew);
                     fs.Recover(e, o);
                     ok++;
                 }
                 catch { fail++; }
+                if (++n % 20 == 0) BeginInvoke(() => SetStatus($"Відновлення… оброблено {n:N0}"));
             }
         });
-        SetStatus($"Відновлено: {ok}, помилок: {fail}");
+        btnRecover.Enabled = true;
+        SetStatus($"Відновлено файлів: {ok:N0}, помилок: {fail:N0}");
+    }
+
+    /// <summary>Вибрані записи плюс увесь вміст вибраних папок.</summary>
+    List<FsEntry> Expand(List<FsEntry> selected, bool deletedOnly)
+    {
+        var picked = new HashSet<FsEntry>(selected);
+        var folders = new HashSet<string>(selected.Where(x => x.IsDir).Select(x => x.Path));
+        var result = new List<FsEntry>();
+        foreach (var e in _all)
+        {
+            if (picked.Contains(e)) { result.Add(e); continue; }
+            if (deletedOnly && !e.IsDeleted) continue;
+            string p = e.Path;
+            int cut;
+            while ((cut = p.LastIndexOf('\\')) > 0)
+            {
+                p = p[..cut];
+                if (folders.Contains(p)) { result.Add(e); break; }
+            }
+        }
+        return result;
+    }
+
+    static string TargetPath(string root, string diskPath)
+    {
+        var bad = Path.GetInvalidFileNameChars();
+        var parts = diskPath.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(part =>
+        {
+            // прибирає заборонені символи, а також "." і ".."
+            string clean = string.Concat(part.Select(c => bad.Contains(c) ? '_' : c)).TrimEnd(' ', '.');
+            return clean == "" ? "_" : clean;
+        });
+        return Path.Combine(parts.Prepend(root).ToArray());
+    }
+
+    static string Unique(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) return path;
+        string dir = Path.GetDirectoryName(path)!, name = Path.GetFileNameWithoutExtension(path), ext = Path.GetExtension(path);
+        for (int i = 2; ; i++)
+        {
+            string p = Path.Combine(dir, $"{name} ({i}){ext}");
+            if (!File.Exists(p) && !Directory.Exists(p)) return p;
+        }
     }
 
     // ---------- Carving ----------

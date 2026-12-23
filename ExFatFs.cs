@@ -65,11 +65,11 @@ public sealed class ExFatFs : IFileSystem
     public List<FsEntry> List()
     {
         var list = new List<FsEntry>();
-        Walk(ReadDir(_root, 0, false), "", list, 0);
+        Walk(ReadDir(_root, 0, false), "", list, 0, false, new HashSet<uint> { _root });
         return list;
     }
 
-    void Walk(byte[] data, string prefix, List<FsEntry> list, int depth)
+    void Walk(byte[] data, string prefix, List<FsEntry> list, int depth, bool parentDeleted, HashSet<uint> visited)
     {
         if (depth > 24) return;
         for (int o = 0; o + 32 <= data.Length; o += 32)
@@ -98,11 +98,12 @@ public sealed class ExFatFs : IFileSystem
             }
             string name = sb.Length > nameLen ? sb.ToString(0, nameLen) : sb.ToString();
 
-            bool del = (t & 0x80) == 0, dir = (attr & 0x10) != 0, noChain = (flags & 2) != 0;
+            bool del = parentDeleted || (t & 0x80) == 0, dir = (attr & 0x10) != 0, noChain = (flags & 2) != 0;
             string path = prefix + "\\" + name;
             list.Add(new FsEntry { Path = path, Size = dir ? 0 : size, IsDir = dir, IsDeleted = del, Tag = (first, size, noChain) });
 
-            if (dir && !del && first >= 2) Walk(ReadDir(first, size, noChain), path, list, depth + 1);
+            if (dir && first >= 2 && visited.Add(first))
+                Walk(ReadDir(first, size, noChain || del), path, list, depth + 1, del, visited);
             o += 32 * n;
         }
     }
@@ -111,7 +112,7 @@ public sealed class ExFatFs : IFileSystem
     {
         if (e.Tag is not ValueTuple<uint, long, bool> t) return;
         var (first, size, noChain) = t;
-        if (size <= 0 || first < 2) return;
+        if (size <= 0 || first < 2 || size > _d.Length) return;
         long left = size;
         // видалені файли: ланцюжок у FAT недостовірний — припускаємо неперервне розташування
         foreach (var c in Clusters(first, size, noChain || e.IsDeleted))

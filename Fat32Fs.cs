@@ -49,14 +49,13 @@ public sealed class Fat32Fs : IFileSystem
     public List<FsEntry> List()
     {
         var list = new List<FsEntry>();
-        Walk(_root, "", list, 0);
+        Walk(ReadChain(_root), "", list, 0, false, new HashSet<uint> { _root });
         return list;
     }
 
-    void Walk(uint cluster, string prefix, List<FsEntry> list, int depth)
+    void Walk(byte[] data, string prefix, List<FsEntry> list, int depth, bool parentDeleted, HashSet<uint> visited)
     {
         if (depth > 24) return;
-        var data = ReadChain(cluster);
         string lfn = "";
         for (int o = 0; o + 32 <= data.Length; o += 32)
         {
@@ -87,8 +86,15 @@ public sealed class Fat32Fs : IFileSystem
             uint size = BitConverter.ToUInt32(data, o + 28);
             bool dir = (attr & 0x10) != 0;
             string path = prefix + "\\" + display;
-            list.Add(new FsEntry { Path = path, Size = dir ? 0 : size, IsDir = dir, IsDeleted = del, Tag = (cl, (long)size) });
-            if (dir && !del && cl >= 2) Walk(cl, path, list, depth + 1);
+            list.Add(new FsEntry { Path = path, Size = dir ? 0 : size, IsDir = dir, IsDeleted = del || parentDeleted, Tag = (cl, (long)size) });
+            if (dir && cl >= 2 && cl < _fat.Length && visited.Add(cl))
+            {
+                bool gone = del || parentDeleted;
+                // у видаленої папки ланцюжок обнулено: читаємо перший кластер, якщо він схожий на папку
+                var sub = gone ? _d.Read(ClusterOff(cl), _cs) : ReadChain(cl);
+                if (!gone || (sub[0] == (byte)'.' && (sub[11] & 0x10) != 0))
+                    Walk(sub, path, list, depth + 1, gone, visited);
+            }
         }
     }
 
