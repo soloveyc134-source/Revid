@@ -23,6 +23,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: FreeDmde-win-x64
-          path: publish/FreeDmde.exe
+          name: RecoverySolo-win-x64
+          path: publish/*.exe
           if-no-files-found: error
