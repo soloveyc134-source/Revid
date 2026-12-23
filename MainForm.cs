@@ -225,6 +225,7 @@ public class MainForm : Form
         var fs = _fs; string root = dlg.SelectedPath; int ok = 0, fail = 0;
         SetStatus($"Відновлення: {items.Count:N0} об'єктів…");
         btnRecover.Enabled = false;
+        var log = new List<string>();
         await Task.Run(() =>
         {
             int n = 0;
@@ -235,16 +236,34 @@ public class MainForm : Form
                     string target = TargetPath(root, e.Path);
                     if (e.IsDir) { Directory.CreateDirectory(target); continue; }
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    using var o = new FileStream(Unique(target), FileMode.CreateNew);
-                    fs.Recover(e, o);
-                    ok++;
+                    string file = Unique(target);
+                    using (var o = new FileStream(file, FileMode.CreateNew))
+                        fs.Recover(e, o);
+                    long got = new FileInfo(file).Length;
+                    if (got == 0 || got < e.Size)
+                    {
+                        fail++;
+                        log.Add($"{e.Path} | у списку {e.Size} Б, записано {got} Б | даних про розташування: {(e.Tag == null ? "немає" : e.Tag.ToString())}");
+                    }
+                    else ok++;
                 }
-                catch { fail++; }
+                catch (Exception ex)
+                {
+                    fail++;
+                    log.Add($"{e.Path} | {e.Size} Б | {ex.GetType().Name}: {ex.Message}");
+                }
                 if (++n % 20 == 0) BeginInvoke(() => SetStatus($"Відновлення… оброблено {n:N0}"));
             }
         });
         btnRecover.Enabled = true;
         SetStatus($"Відновлено файлів: {ok:N0}, помилок: {fail:N0}");
+        if (log.Count > 0)
+        {
+            log.Insert(0, $"ФС: {fs.GetType().Name}; помилок: {fail}; успішно: {ok}");
+            string report = Path.Combine(root, "recovery_log.txt");
+            try { File.WriteAllLines(report, log); } catch { }
+            MessageBox.Show(string.Join("\n\n", log.Take(6)) + $"\n\nПовний звіт: {report}", "Звіт про помилки");
+        }
     }
 
     /// <summary>Вибрані записи плюс увесь вміст вибраних папок.</summary>
