@@ -49,7 +49,8 @@ public class MainForm : Form
 
     public MainForm()
     {
-        Text = "Free DMDE — безкоштовний аналізатор дисків (лише читання)";
+        Text = "Recovery Solo — відновлення файлів (лише читання)";
+        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         Width = 1100; Height = 700;
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(4) };

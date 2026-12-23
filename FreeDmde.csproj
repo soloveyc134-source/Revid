@@ -6,11 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <AssemblyName>FreeDmde</AssemblyName>
+    <AssemblyName>RecoverySolo</AssemblyName>
+    <AssemblyTitle>Recovery Solo</AssemblyTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <Version>1.0.0</Version>
-    <Product>Free DMDE</Product>
-    <Company>FreeDmde</Company>
-    <!-- Розкоментуй після додавання app.ico:
-    <ApplicationIcon>app.ico</ApplicationIcon> -->
+    <Product>Recovery Solo</Product>
+    <Company>Recovery Solo</Company>
   </PropertyGroup>
 </Project>
